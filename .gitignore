@@ -13,3 +13,11 @@ data/app.log
 # Настройки IDE
 .idea/
 .vscode/
+
+# Файлы профилирования
+*.prof
+*.out
+
+# Результаты line_profiler
+*.lprof
+profile_output*.txt
