@@ -1,19 +1,33 @@
 """Декораторы для функций обработки товаров."""
 
 import functools
+import logging
+
+logger = logging.getLogger("shoppingcli")
 
 
 def log_calls(func):
-    """Выводит информацию о вызове функции."""
+    """Декоратор, логирующий вызовы функции."""
 
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
-        print(f"[LOG] Вызов {func.__name__} "
-              f"с аргументами {args}")
-        res = func(*args, **kwargs)
-        print(f"[LOG] Результат: {res}")
-        return res
+        logger.debug("Вызов %s с аргументами args=%s, kwargs=%s",
+            func.__name__,
+            args,
+            kwargs
+        )
+
+        result = func(*args, **kwargs)
+
+        logger.debug("Результат функции %s: %s",
+            func.__name__,
+            result
+        )
+
+        return result
+
     return wrapper
+
 
 
 def count_calls(func):

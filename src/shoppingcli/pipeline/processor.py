@@ -1,28 +1,36 @@
 """Класс конвейера обработки товаров."""
 
+import logging
+
+logger = logging.getLogger("shoppingcli")
+
+from line_profiler import profile
+
 class CheckoutPipeline:
     """Последовательно применяет операции к товарам."""
     def __init__(self, operations):
         self._operations = list(operations)
 
-    def process(self, items, verbose=False):
+    @profile
+    def process(self, items):
+        """Последовательно выполняет операции и записывает их в лог."""
+
         current = items.copy()
 
         for operation in self._operations:
-
-            if verbose:
-                print(f"\nОперация: {operation.__name__}")
+            name = operation.__name__
 
             current = operation(current)
 
-            if verbose:
-                print("Результат:")
+            logger.debug("[%s] Количество товаров: %d",
+                name,
+                len(current)
+            )
 
-                for item in current:
-                    print(
-                        f"Товар: {item['name']}, "
-                        f"Цена: {item['price']} руб."
-                    )
+        logger.info(
+            "Обработка завершена. Количество товаров: %d",
+            len(current)
+        )
 
         return current
 
@@ -33,4 +41,3 @@ class CheckoutPipeline:
     def __iter__(self):
         """Возвращает итератор операций."""
         return iter(self._operations)
-

@@ -1,8 +1,11 @@
 """Фабрики операций для обработки товаров."""
 
+from line_profiler import profile
 
 def discount(percent: float):
     """Создаёт функцию применения скидки."""
+
+    @profile
     def apply_disc(items):
         res = []
         for item in items:
@@ -14,6 +17,8 @@ def discount(percent: float):
 
 def filter(category: str):
     """Создаёт функцию фильтрации по категории."""
+
+    @profile
     def apply_filter(items):
         res = []
 
@@ -26,6 +31,8 @@ def filter(category: str):
 
 def tax(rate: float):
     """Создаёт функцию добавления налога."""
+
+    @profile
     def apply_tax(items):
         res = []
 
@@ -39,6 +46,8 @@ def tax(rate: float):
 
 def create_pipeline(oper):
     """Создаёт последовательность операций."""
+
+    @profile
     def pipeline(data):
         res = data
         for operations in oper:
