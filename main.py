@@ -1,3 +1,4 @@
+
 import argparse
 import json
 import logging
@@ -12,6 +13,12 @@ from shoppingcli import (
     CheckoutPipeline
 )
 
+from shoppingcli.logger import setup_logging
+
+
+logger = logging.getLogger("shoppingcli")
+
+from line_profiler import profile
 
 # Создание аргументов командной строки
 def create_parser():
@@ -52,7 +59,7 @@ def create_parser():
     parser.add_argument(
         "--tax",
         type=float,
-        help="Ставка налога (например: 0.2 для 20 процентов)"
+        help="Ставка налога (например, 0.2 для 20 процентов)"
     )
 
     parser.add_argument(
@@ -65,15 +72,16 @@ def create_parser():
 
 
 # Загрузка данных из JSON-файла
+@profile
 def load_data(input_path):
     path = Path(input_path)
 
     if not path.exists():
-        print(f"Ошибка: файл {path} не найден")
+        logger.error("Файл %s не найден", path)
         return None, 1
 
     if path.is_dir():
-        print(f"Ошибка: {path} является папкой, а не файлом")
+        logger.error("%s является папкой, а не файлом", path)
         return None, 1
 
     try:
@@ -82,92 +90,121 @@ def load_data(input_path):
 
         # Проверяем, пустой ли файл
         if not content.strip():
-            print("Предупреждение: файл пустой, список товаров пуст")
-            logging.warning(f"Пустой файл: {path}")
+            logger.warning("Файл %s пустой, список товаров пуст",path)
             return [], 0
 
         # Преобразуем JSON в Python-объект
         try:
             data = json.loads(content)
 
-        except json.JSONDecodeError:
-            logging.error(f"Некорректный JSON в файле: {path}")
-            print("Ошибка: файл содержит некорректный JSON")
+        except json.JSONDecodeError as error:
+            logger.error(
+                "Некорректный JSON в файле %s: %s",path,error)
             return None, 3
 
         # Проверяем структуру данных
         if not isinstance(data, list):
-            print("Ошибка: JSON должен содержать список товаров")
+            logger.error("JSON должен содержать список товаров")
             return None, 3
 
         if data == []:
-            print("Предупреждение: список товаров пуст")
+            logger.warning("Список товаров пуст")
 
         for item in data:
+
             if not isinstance(item, dict):
-                print("Ошибка: каждый товар должен быть объектом")
+                logger.error("Каждый товар должен быть объектом")
                 return None, 3
 
-            if not all(key in item for key in ("name", "category", "price")):
-                print("Ошибка: у товара отсутствуют обязательные поля")
+            if not all(
+                key in item for key in ("name", "category", "price")
+            ):
+                logger.error("У товара отсутствуют обязательные поля")
                 return None, 3
 
-            if not isinstance(item["price"], (int, float)) or isinstance(item["price"], bool):
-                print("Ошибка: цена должна быть числом")
+            if (
+                not isinstance(item["price"], (int, float))
+                or isinstance(item["price"], bool)
+            ):
+                logger.error("Цена товара должна быть числом")
                 return None, 3
 
-            if not isinstance(item["name"], str) or not isinstance(item["category"], str):
-                print("Ошибка: название и категория должны быть строками")
+            if (
+                not isinstance(item["name"], str)
+                or not isinstance(item["category"], str)
+            ):
+                logger.error("Название и категория должны быть строками")
                 return None, 3
 
-        logging.info(f"Загружен файл: {path} ({len(content)} символов)")
+        logger.info(
+            "Загружен файл: %s (%d символов)",
+            path,
+            len(content)
+        )
+
         return data, 0
 
+    except UnicodeDecodeError:
+        logger.error(
+            "Файл %s имеет неправильную кодировку",path)
+        return None, 3
+
     except PermissionError:
-        logging.error(f"Нет разрешения на чтение файла: {path}")
-        print("Ошибка: нет разрешения на чтение файла")
+        logger.error(
+            "Нет разрешения на чтение файла: %s",path)
         return None, 1
 
     except OSError as error:
-        logging.error(f"Ошибка чтения файла: {error}")
-        print(f"Ошибка чтения файла: {error}")
+        logger.error(
+            "Ошибка чтения файла: %s",error)
         return None, 1
 
 
 # Сохранение данных в JSON-файл
+@profile
 def save_data(output_path, data):
     path = Path(output_path)
 
     try:
         # Создаём папку, если её ещё нет
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(
+            parents=True,
+            exist_ok=True
+        )
 
         # Открываем файл для записи
         with path.open("w", encoding="utf-8") as file:
-            json.dump(data, file, ensure_ascii=False, indent=4)
+            json.dump(
+                data,
+                file,
+                ensure_ascii=False,
+                indent=4
+            )
 
-        logging.info(f"Сохранён файл: {path}")
-        print(f"Данные сохранены в файл: {path}")
+        logger.info(
+            "Данные сохранены в файл: %s",path)
+
         return True
 
     except PermissionError:
-        logging.error(f"Нет разрешения на запись: {path}")
-        print(f"Ошибка: нет разрешения на запись в {path}")
+        logger.error("Нет разрешения на запись в файл: %s",path)
         return False
 
-    except OSError as error:
-        logging.error(f"Ошибка записи файла: {error}")
-        print(f"Ошибка записи файла: {error}")
+    except (OSError, TypeError, ValueError) as error:
+        logger.error(
+            "Ошибка записи файла: %s",error)
         return False
 
 
 # Создание списка операций
+@profile
 def build_operations(args):
     operations = []
 
     if args.discount is not None:
+
         if args.discount < 0 or args.discount > 100:
-            print("Ошибка: скидка должна быть от 0 до 100")
+            logger.error("Скидка должна быть от 0 до 100 процентов")
             return None
 
         operations.append(discount(args.discount))
@@ -176,8 +213,9 @@ def build_operations(args):
         operations.append(filter(args.category))
 
     if args.tax is not None:
+
         if args.tax < 0:
-            print("Ошибка: налог не может быть отрицательным")
+            logger.error("Налог не может быть отрицательным")
             return None
 
         operations.append(tax(args.tax))
@@ -186,6 +224,7 @@ def build_operations(args):
 
 
 # Режим обработки товаров
+@profile
 def process_products(products, args):
     operations = build_operations(args)
 
@@ -193,23 +232,21 @@ def process_products(products, args):
         return None
 
     if len(operations) == 0:
-        print("Предупреждение: операции не выбраны. Данные не изменены.")
+        logger.warning("Операции не выбраны. Данные не изменены.")
 
     pipeline = CheckoutPipeline(operations)
 
-    if args.verbose:
-        print("Запуск обработки товаров...")
-        logging.debug("Запущен подробный режим обработки")
+    logger.debug("Запуск обработки товаров")
 
-    result = pipeline.process(products, verbose=args.verbose)
+    result = pipeline.process(products)
 
-    if args.verbose:
-        print("Обработка завершена.")
+    logger.debug("Обработка товаров завершена")
 
     return result
 
 
 # Режим анализа корзины
+@profile
 def analyze_products(products, args):
     operations = build_operations(args)
 
@@ -217,7 +254,7 @@ def analyze_products(products, args):
         return None
 
     if len(operations) == 0:
-        print("Предупреждение: операции не выбраны. Данные не изменены.")
+        logger.warning("Операции не выбраны. Данные не изменены.")
 
     cart = ShoppingCart(products)
 
@@ -225,17 +262,30 @@ def analyze_products(products, args):
     for operation in operations:
         cart(operation)
 
-    print(cart)
-    print("Количество товаров:", len(cart))
-    print("История операций:", cart.history())
+        logger.debug(
+            "К корзине применена операция: %s",operation.__name__)
+
+    logger.info("%s", cart)
+
+    logger.info(
+        "Количество товаров: %d",
+        len(cart)
+    )
+
+    logger.info(
+        "История операций: %s",
+        cart.history()
+    )
 
     return cart._items
 
 
 # Вывод статистики
+@profile
 def show_stats(products):
+
     if len(products) == 0:
-        print("Список товаров пуст")
+        logger.warning("Список товаров пуст")
         return
 
     prices = []
@@ -249,38 +299,50 @@ def show_stats(products):
 
     average = sum(prices) / len(prices)
 
-    print("Статистика товаров:")
-    print("Количество товаров:", len(products))
-    print("Средняя цена:", average)
-    print("Минимальная цена:", min(prices))
-    print("Максимальная цена:", max(prices))
-    print("Категории:", categories)
+    logger.info("Статистика товаров:")
 
+    logger.info(
+        "Количество товаров: %d",
+        len(products)
+    )
 
-# Настройка логирования
-def setup_logging(verbose=False):
-    log_path = Path("data/app.log")
-    log_path.parent.mkdir(parents=True, exist_ok=True)
+    logger.info(
+        "Средняя цена: %.2f",
+        average
+    )
 
-    logging.basicConfig(
-        filename=log_path,
-        level=logging.DEBUG if verbose else logging.INFO,
-        format="[%(asctime)s] [%(levelname)s] %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
-        encoding="utf-8"
+    logger.info(
+        "Минимальная цена: %s",
+        min(prices)
+    )
+
+    logger.info(
+        "Максимальная цена: %s",
+        max(prices)
+    )
+
+    logger.info(
+        "Категории: %s",
+        categories
     )
 
 
 # Главная часть программы
 if __name__ == "__main__":
+
     parser = create_parser()
     args = parser.parse_args()
 
     # Настраиваем логирование
-    setup_logging(args.verbose)
+    setup_logging(
+        Path("data/app.log"),
+        args.verbose
+    )
+
+    logger.info("Программа запущена")
 
     if args.verbose:
-        logging.debug("Включён подробный режим")
+        logger.debug("Включён подробный режим")
 
     # Загружаем данные
     products, exit_code = load_data(args.input)
@@ -290,12 +352,15 @@ if __name__ == "__main__":
     result = None
     # Выбираем режим работы
     if args.mode == "process":
+
         result = process_products(products, args)
 
     elif args.mode == "analyze":
+
         result = analyze_products(products, args)
 
     elif args.mode == "stats":
+
         show_stats(products)
         result = products
 
@@ -306,5 +371,7 @@ if __name__ == "__main__":
     # Сохраняем результат
     if not save_data(args.output, result):
         sys.exit(2)
+
+    logger.info("Программа завершила работу")
 
     sys.exit(0)
